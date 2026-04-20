@@ -28,9 +28,14 @@ const config: Config = {
           dark: "#152B46",
         },
         "warm-white": "#FAFAF9",
+        gold: "#B8860B",
       },
       fontFamily: {
         sans: ["var(--font-inter)", "sans-serif"],
+        serif: ["var(--font-playfair)", "Georgia", "serif"],
+      },
+      spacing: {
+        "safe-bottom": "env(safe-area-inset-bottom, 0px)",
       },
     },
   },
