@@ -3,55 +3,27 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  MapPin,
   CheckCircle2,
   Calendar,
   Clock,
-  User,
   ChevronLeft,
   ChevronRight,
   Phone,
-  Mail,
   Shield,
   Sparkles,
   Wrench,
   Zap,
-  Check,
-  AlertCircle,
 } from "lucide-react";
+import { practiceInfo } from "@/data/locations";
 
-const STEPS = [
-  "Location",
-  "Service",
-  "Date",
-  "Time",
-  "Your Info",
-  "Confirmed",
-];
-
-const LOCATIONS = [
-  {
-    id: "lanham",
-    name: "Lanham",
-    address: "7500 Greenway Center Dr, Suite 150",
-    city: "Lanham, MD 20706",
-    phone: "(301) 459-0914",
-  },
-  {
-    id: "clinton",
-    name: "Clinton",
-    address: "9100 Woodyard Rd, Suite 200",
-    city: "Clinton, MD 20735",
-    phone: "(301) 868-2004",
-  },
-];
+const STEPS = ["Service", "Date & Time", "Your Info", "Confirmed"];
 
 const SERVICE_CATEGORIES = [
   {
     id: "preventive",
     label: "Preventive Care",
     icon: Shield,
-    color: "bg-teal-50 border-primary-200",
+    color: "bg-blue-50 border-primary-200",
     activeColor: "bg-primary-600 border-primary-600",
     services: [
       "Routine Cleaning & Exam",
@@ -65,8 +37,8 @@ const SERVICE_CATEGORIES = [
     id: "restorative",
     label: "Restorative",
     icon: Wrench,
-    color: "bg-blue-50 border-blue-200",
-    activeColor: "bg-blue-600 border-blue-600",
+    color: "bg-indigo-50 border-indigo-200",
+    activeColor: "bg-indigo-600 border-indigo-600",
     services: [
       "Filling",
       "Crown",
@@ -100,745 +72,421 @@ const SERVICE_CATEGORIES = [
   },
 ];
 
-const INSURANCE_OPTIONS = [
-  "MetLife",
-  "Delta Dental",
-  "United Healthcare",
-  "Blue Cross Blue Shield",
-  "Aetna",
-  "Cigna",
-  "CareCredit",
-  "No Insurance / Self-Pay",
-  "Other",
-];
-
-function generateDates() {
-  const dates = [];
-  const today = new Date();
-  const unavailableDays = [0, 6]; // disable Sundays
-
-  for (let i = 1; i <= 20; i++) {
-    const d = new Date(today);
-    d.setDate(today.getDate() + i);
-    if (!unavailableDays.includes(d.getDay())) {
-      const iso = d.toISOString().split("T")[0];
-      const isGrey =
-        [3, 7, 12, 16].includes(i) || d.getDay() === 6;
-      dates.push({
-        date: iso,
-        label: d.toLocaleDateString("en-US", {
-          weekday: "short",
-          month: "short",
-          day: "numeric",
-        }),
-        full: isGrey,
-      });
+const generateTimeSlots = () => {
+  const slots = [];
+  for (let h = 8; h <= 16; h++) {
+    slots.push(`${h < 10 ? "0" : ""}${h}:00 ${h < 12 ? "AM" : "PM"}`);
+    if (h < 16) {
+      const display = h === 11 ? "11:30 AM" : h === 12 ? "12:30 PM" : `${h < 10 ? "0" : ""}${h}:30 ${h < 12 ? "AM" : "PM"}`;
+      slots.push(display);
     }
-    if (dates.length >= 14) break;
   }
-  return dates;
-}
-
-const TIME_SLOTS = {
-  morning: [
-    { time: "8:00 AM", full: false },
-    { time: "8:30 AM", full: true },
-    { time: "9:00 AM", full: false },
-    { time: "9:30 AM", full: false },
-    { time: "10:00 AM", full: true },
-    { time: "10:30 AM", full: false },
-    { time: "11:00 AM", full: false },
-    { time: "11:30 AM", full: true },
-  ],
-  afternoon: [
-    { time: "1:00 PM", full: false },
-    { time: "1:30 PM", full: false },
-    { time: "2:00 PM", full: true },
-    { time: "2:30 PM", full: false },
-    { time: "3:00 PM", full: false },
-    { time: "3:30 PM", full: true },
-    { time: "4:00 PM", full: false },
-    { time: "4:30 PM", full: false },
-  ],
+  return slots.slice(0, 12);
 };
 
-interface FormData {
-  location: string;
-  serviceCategory: string;
-  service: string;
-  date: string;
-  dateLabel: string;
-  time: string;
-  firstName: string;
-  lastName: string;
-  phone: string;
-  email: string;
-  insurance: string;
-  patientType: "new" | "existing";
-  notes: string;
-}
+const TIME_SLOTS = generateTimeSlots();
+
+const getNextDays = () => {
+  const days = [];
+  const today = new Date();
+  for (let i = 1; i <= 14; i++) {
+    const d = new Date(today);
+    d.setDate(today.getDate() + i);
+    if (d.getDay() !== 0) {
+      days.push(d);
+    }
+  }
+  return days.slice(0, 10);
+};
 
 export default function BookPage() {
   const [step, setStep] = useState(0);
-  const [form, setForm] = useState<FormData>({
-    location: "",
-    serviceCategory: "",
-    service: "",
-    date: "",
-    dateLabel: "",
-    time: "",
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [selectedService, setSelectedService] = useState<string | null>(null);
+  const [selectedDate, setSelectedDate] = useState<Date | null>(null);
+  const [selectedTime, setSelectedTime] = useState<string | null>(null);
+  const [form, setForm] = useState({
     firstName: "",
     lastName: "",
     phone: "",
     email: "",
     insurance: "",
-    patientType: "new",
+    newPatient: true,
     notes: "",
   });
-  const [errors, setErrors] = useState<Partial<FormData>>({});
-  const dates = generateDates();
 
-  const selectedCategory = SERVICE_CATEGORIES.find(
-    (c) => c.id === form.serviceCategory
-  );
+  const days = getNextDays();
+  const selectedCategoryData = SERVICE_CATEGORIES.find(c => c.id === selectedCategory);
 
-  function update(field: keyof FormData, value: string) {
-    setForm((prev) => ({ ...prev, [field]: value }));
-    setErrors((prev) => ({ ...prev, [field]: "" }));
-  }
+  const canProceed =
+    (step === 0 && selectedCategory && selectedService) ||
+    (step === 1 && selectedDate && selectedTime) ||
+    (step === 2 && form.firstName && form.lastName && form.phone && form.email) ||
+    step === 3;
 
-  function validateStep(): boolean {
-    const newErrors: Partial<FormData> = {};
-    if (step === 0 && !form.location) newErrors.location = "required";
-    if (step === 1 && !form.serviceCategory)
-      newErrors.serviceCategory = "required";
-    if (step === 2 && !form.date) newErrors.date = "required";
-    if (step === 3 && !form.time) newErrors.time = "required";
-    if (step === 4) {
-      if (!form.firstName) newErrors.firstName = "required";
-      if (!form.lastName) newErrors.lastName = "required";
-      if (!form.phone) newErrors.phone = "required";
-      if (!form.email || !form.email.includes("@"))
-        newErrors.email = "required";
-      if (!form.insurance) newErrors.insurance = "required";
-    }
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  }
-
-  function next() {
-    if (validateStep()) setStep((s) => s + 1);
-  }
-
-  function back() {
-    setStep((s) => Math.max(0, s - 1));
-  }
-
-  const progress = (step / (STEPS.length - 1)) * 100;
-
-  const selectedLoc = LOCATIONS.find((l) => l.id === form.location);
+  const handleNext = () => {
+    if (canProceed && step < 3) setStep(s => s + 1);
+  };
 
   return (
     <div className="min-h-screen bg-warm-white">
-      {/* Page Header */}
-      <div className="bg-navy text-white py-10">
-        <div className="max-w-2xl mx-auto px-4 text-center">
-          <h1 className="text-3xl font-bold mb-2">Book an Appointment</h1>
+      {/* Header */}
+      <div className="bg-navy text-white py-10 px-4">
+        <div className="max-w-2xl mx-auto text-center">
+          <h1 className="text-3xl font-bold mb-2">Schedule Your Appointment</h1>
           <p className="text-gray-300 text-sm">
-            Nguyen Dental Group · Lanham &amp; Clinton, MD
+            Lanham Smiles Family Dentistry · {practiceInfo.address} · {practiceInfo.phone}
           </p>
+          {/* Step indicator */}
+          <div className="flex items-center justify-center gap-2 mt-6">
+            {STEPS.map((s, i) => (
+              <div key={s} className="flex items-center gap-2">
+                <div
+                  className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition-colors ${
+                    i < step
+                      ? "bg-green-500 text-white"
+                      : i === step
+                      ? "bg-primary-400 text-white"
+                      : "bg-white/20 text-gray-400"
+                  }`}
+                >
+                  {i < step ? <CheckCircle2 className="w-4 h-4" /> : i + 1}
+                </div>
+                <span className={`text-xs hidden sm:block ${i === step ? "text-white font-semibold" : "text-gray-400"}`}>
+                  {s}
+                </span>
+                {i < STEPS.length - 1 && (
+                  <ChevronRight className="w-4 h-4 text-gray-500" />
+                )}
+              </div>
+            ))}
+          </div>
         </div>
       </div>
 
-      <div className="max-w-2xl mx-auto px-4 py-10">
-        {/* Progress Steps */}
-        {step < STEPS.length - 1 && (
-          <div className="mb-8">
-            <div className="flex justify-between mb-2">
-              {STEPS.slice(0, -1).map((label, i) => (
-                <div
-                  key={label}
-                  className={`text-xs font-medium transition-colors ${
-                    i <= step ? "text-primary-600" : "text-gray-300"
-                  }`}
-                >
-                  {i < step ? (
-                    <Check className="w-4 h-4 text-primary-600 mx-auto" />
-                  ) : (
-                    <span className="hidden sm:block">{label}</span>
-                  )}
-                </div>
-              ))}
-            </div>
-            <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
-              <motion.div
-                className="h-full bg-primary-600 rounded-full"
-                animate={{ width: `${progress}%` }}
-                transition={{ duration: 0.4 }}
-              />
-            </div>
-            <div className="flex justify-between mt-1.5">
-              <span className="text-xs text-gray-400">
-                Step {step + 1} of {STEPS.length - 1}
-              </span>
-              <span className="text-xs text-primary-600 font-medium">
-                {STEPS[step]}
-              </span>
-            </div>
-          </div>
-        )}
-
+      <div className="max-w-2xl mx-auto px-4 py-12">
         <AnimatePresence mode="wait">
-          <motion.div
-            key={step}
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -20 }}
-            transition={{ duration: 0.3 }}
-          >
-            {/* Step 0: Location */}
-            {step === 0 && (
-              <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8">
-                <h2 className="text-xl font-bold text-navy mb-2">
-                  Select a Location
-                </h2>
-                <p className="text-gray-500 text-sm mb-6">
-                  Choose the office most convenient for you.
-                </p>
-                <div className="space-y-3">
-                  {LOCATIONS.map((loc) => (
-                    <button
-                      key={loc.id}
-                      onClick={() => update("location", loc.id)}
-                      className={`w-full text-left p-5 rounded-xl border-2 transition-all ${
-                        form.location === loc.id
-                          ? "border-primary-600 bg-primary-50"
-                          : "border-gray-100 hover:border-primary-200 bg-gray-50"
-                      }`}
-                    >
-                      <div className="flex items-center gap-4">
-                        <div
-                          className={`w-10 h-10 rounded-xl flex items-center justify-center ${
-                            form.location === loc.id
-                              ? "bg-primary-600"
-                              : "bg-white border border-gray-200"
-                          }`}
-                        >
-                          <MapPin
-                            className={`w-5 h-5 ${
-                              form.location === loc.id
-                                ? "text-white"
-                                : "text-gray-400"
-                            }`}
-                          />
-                        </div>
-                        <div>
-                          <p className="font-semibold text-navy">
-                            {loc.name}
-                          </p>
-                          <p className="text-sm text-gray-500">
-                            {loc.address}
-                          </p>
-                          <p className="text-sm text-gray-500">{loc.city}</p>
-                        </div>
-                        {form.location === loc.id && (
-                          <CheckCircle2 className="w-5 h-5 text-primary-600 ml-auto shrink-0" />
-                        )}
-                      </div>
-                    </button>
-                  ))}
-                </div>
-                {errors.location && (
-                  <p className="text-red-500 text-sm mt-3 flex items-center gap-1.5">
-                    <AlertCircle className="w-4 h-4" />
-                    Please select a location
-                  </p>
-                )}
-              </div>
-            )}
-
-            {/* Step 1: Service Category */}
-            {step === 1 && (
-              <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8">
-                <h2 className="text-xl font-bold text-navy mb-2">
-                  What brings you in?
-                </h2>
-                <p className="text-gray-500 text-sm mb-6">
-                  Select a service category, then choose the specific service.
-                </p>
-                <div className="grid grid-cols-2 gap-3 mb-6">
-                  {SERVICE_CATEGORIES.map((cat) => (
-                    <button
-                      key={cat.id}
-                      onClick={() => {
-                        update("serviceCategory", cat.id);
-                        update("service", "");
-                      }}
-                      className={`p-4 rounded-xl border-2 transition-all text-left ${
-                        form.serviceCategory === cat.id
-                          ? `${cat.activeColor} text-white`
-                          : `${cat.color} hover:opacity-80`
-                      }`}
-                    >
-                      <cat.icon
-                        className={`w-6 h-6 mb-2 ${
-                          form.serviceCategory === cat.id
-                            ? "text-white"
-                            : "text-gray-600"
-                        }`}
-                      />
-                      <p
-                        className={`font-semibold text-sm ${
-                          form.serviceCategory === cat.id
-                            ? "text-white"
-                            : "text-gray-800"
-                        }`}
-                      >
-                        {cat.label}
-                      </p>
-                    </button>
-                  ))}
-                </div>
-
-                {selectedCategory && (
-                  <div>
-                    <p className="text-sm font-semibold text-gray-700 mb-3">
-                      Select specific service:
-                    </p>
-                    <div className="space-y-2">
-                      {selectedCategory.services.map((svc) => (
-                        <button
-                          key={svc}
-                          onClick={() => update("service", svc)}
-                          className={`w-full text-left px-4 py-3 rounded-lg border transition-all text-sm font-medium ${
-                            form.service === svc
-                              ? "bg-primary-50 border-primary-300 text-primary-700"
-                              : "bg-gray-50 border-gray-100 text-gray-700 hover:border-gray-200"
-                          }`}
-                        >
-                          {svc}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                {errors.serviceCategory && (
-                  <p className="text-red-500 text-sm mt-3 flex items-center gap-1.5">
-                    <AlertCircle className="w-4 h-4" />
-                    Please select a service
-                  </p>
-                )}
-              </div>
-            )}
-
-            {/* Step 2: Date */}
-            {step === 2 && (
-              <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8">
-                <h2 className="text-xl font-bold text-navy mb-2">
-                  Choose a Date
-                </h2>
-                <p className="text-gray-500 text-sm mb-6">
-                  Available appointments for the next two weeks. Greyed dates
-                  are fully booked.
-                </p>
-                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                  {dates.map((d) => (
-                    <button
-                      key={d.date}
-                      onClick={() => {
-                        if (!d.full) {
-                          update("date", d.date);
-                          update("dateLabel", d.label);
-                          update("time", "");
-                        }
-                      }}
-                      disabled={d.full}
-                      className={`p-3 rounded-xl border text-center text-sm transition-all ${
-                        d.full
-                          ? "bg-gray-50 border-gray-100 text-gray-300 cursor-not-allowed"
-                          : form.date === d.date
-                            ? "bg-primary-600 border-primary-600 text-white font-semibold shadow-sm"
-                            : "bg-white border-gray-100 text-gray-700 hover:border-primary-300 cursor-pointer"
-                      }`}
-                    >
-                      <div className="font-medium">{d.label.split(",")[0]}</div>
-                      <div className="text-xs mt-0.5 opacity-80">
-                        {d.label.split(",")[1]?.trim()}
-                      </div>
-                      {d.full && (
-                        <div className="text-xs text-gray-300 mt-1">Full</div>
-                      )}
-                    </button>
-                  ))}
-                </div>
-                {errors.date && (
-                  <p className="text-red-500 text-sm mt-3 flex items-center gap-1.5">
-                    <AlertCircle className="w-4 h-4" />
-                    Please select a date
-                  </p>
-                )}
-              </div>
-            )}
-
-            {/* Step 3: Time */}
-            {step === 3 && (
-              <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8">
-                <h2 className="text-xl font-bold text-navy mb-1">
-                  Pick a Time
-                </h2>
-                <p className="text-gray-500 text-sm mb-6">
-                  {form.dateLabel} — Available time slots at {selectedLoc?.name}
-                </p>
-
-                {(["morning", "afternoon"] as const).map((period) => (
-                  <div key={period} className="mb-6">
-                    <div className="flex items-center gap-2 mb-3">
-                      <Clock className="w-4 h-4 text-primary-600" />
-                      <h3 className="font-semibold text-gray-700 text-sm capitalize">
-                        {period}
-                      </h3>
-                    </div>
-                    <div className="grid grid-cols-4 gap-2">
-                      {TIME_SLOTS[period].map((slot) => (
-                        <button
-                          key={slot.time}
-                          onClick={() =>
-                            !slot.full && update("time", slot.time)
-                          }
-                          disabled={slot.full}
-                          className={`py-2.5 px-2 rounded-lg border text-sm font-medium transition-all ${
-                            slot.full
-                              ? "bg-gray-50 border-gray-100 text-gray-300 cursor-not-allowed line-through"
-                              : form.time === slot.time
-                                ? "bg-primary-600 border-primary-600 text-white shadow-sm"
-                                : "bg-white border-gray-100 text-gray-700 hover:border-primary-300 cursor-pointer"
-                          }`}
-                        >
-                          {slot.time}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+          {/* Step 1: Service */}
+          {step === 0 && (
+            <motion.div
+              key="step-0"
+              initial={{ opacity: 0, x: 30 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -30 }}
+              transition={{ duration: 0.3 }}
+            >
+              <h2 className="text-xl font-bold text-navy mb-6">
+                What brings you in?
+              </h2>
+              <div className="grid sm:grid-cols-2 gap-3 mb-8">
+                {SERVICE_CATEGORIES.map(cat => (
+                  <button
+                    key={cat.id}
+                    onClick={() => {
+                      setSelectedCategory(cat.id);
+                      setSelectedService(null);
+                    }}
+                    className={`flex items-center gap-3 p-4 rounded-xl border-2 text-left transition-all ${
+                      selectedCategory === cat.id
+                        ? cat.activeColor + " text-white"
+                        : cat.color + " hover:border-gray-300"
+                    }`}
+                  >
+                    <cat.icon className={`w-5 h-5 ${selectedCategory === cat.id ? "text-white" : ""}`} />
+                    <span className="font-semibold text-sm">{cat.label}</span>
+                  </button>
                 ))}
-                {errors.time && (
-                  <p className="text-red-500 text-sm mt-3 flex items-center gap-1.5">
-                    <AlertCircle className="w-4 h-4" />
-                    Please select a time
-                  </p>
-                )}
               </div>
-            )}
 
-            {/* Step 4: Patient Info */}
-            {step === 4 && (
-              <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8">
-                <h2 className="text-xl font-bold text-navy mb-2">
-                  Your Information
-                </h2>
-                <p className="text-gray-500 text-sm mb-6">
-                  We use this to confirm your appointment and send reminders.
-                </p>
-
-                {/* Patient type */}
-                <div className="mb-6">
-                  <label className="block text-sm font-semibold text-gray-700 mb-2">
-                    Are you a new or existing patient?
-                  </label>
-                  <div className="flex gap-3">
-                    {(["new", "existing"] as const).map((type) => (
+              {selectedCategoryData && (
+                <motion.div
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                >
+                  <h3 className="font-semibold text-navy mb-3 text-sm">Select specific service:</h3>
+                  <div className="grid grid-cols-2 gap-2">
+                    {selectedCategoryData.services.map(service => (
                       <button
-                        key={type}
-                        onClick={() => update("patientType", type)}
-                        className={`flex-1 py-2.5 rounded-lg border font-medium text-sm transition-all ${
-                          form.patientType === type
-                            ? "bg-primary-600 border-primary-600 text-white"
-                            : "bg-gray-50 border-gray-100 text-gray-700 hover:border-primary-200"
+                        key={service}
+                        onClick={() => setSelectedService(service)}
+                        className={`text-sm text-left px-4 py-2.5 rounded-xl border transition-all ${
+                          selectedService === service
+                            ? "bg-primary-600 border-primary-600 text-white font-semibold"
+                            : "bg-white border-gray-200 text-gray-700 hover:border-primary-300"
                         }`}
                       >
-                        {type === "new" ? "New Patient" : "Existing Patient"}
+                        {service}
                       </button>
                     ))}
                   </div>
-                </div>
+                </motion.div>
+              )}
+            </motion.div>
+          )}
 
+          {/* Step 2: Date & Time */}
+          {step === 1 && (
+            <motion.div
+              key="step-1"
+              initial={{ opacity: 0, x: 30 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -30 }}
+              transition={{ duration: 0.3 }}
+            >
+              <h2 className="text-xl font-bold text-navy mb-6">
+                Choose a date and time
+              </h2>
+              <div className="mb-6">
+                <div className="flex items-center gap-2 mb-3">
+                  <Calendar className="w-4 h-4 text-primary-600" />
+                  <span className="font-semibold text-sm text-navy">Available Dates</span>
+                </div>
+                <div className="grid grid-cols-5 gap-2">
+                  {days.map(day => (
+                    <button
+                      key={day.toISOString()}
+                      onClick={() => setSelectedDate(day)}
+                      className={`p-2 rounded-xl border text-center text-xs transition-all ${
+                        selectedDate?.toDateString() === day.toDateString()
+                          ? "bg-primary-600 border-primary-600 text-white font-bold"
+                          : "bg-white border-gray-200 text-gray-700 hover:border-primary-300"
+                      }`}
+                    >
+                      <div className="font-semibold">
+                        {day.toLocaleDateString("en-US", { weekday: "short" })}
+                      </div>
+                      <div className="text-base font-bold">{day.getDate()}</div>
+                      <div className="opacity-70">
+                        {day.toLocaleDateString("en-US", { month: "short" })}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {selectedDate && (
+                <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+                  <div className="flex items-center gap-2 mb-3">
+                    <Clock className="w-4 h-4 text-primary-600" />
+                    <span className="font-semibold text-sm text-navy">Available Times</span>
+                  </div>
+                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                    {TIME_SLOTS.map(time => (
+                      <button
+                        key={time}
+                        onClick={() => setSelectedTime(time)}
+                        className={`py-2.5 rounded-xl border text-sm transition-all ${
+                          selectedTime === time
+                            ? "bg-primary-600 border-primary-600 text-white font-bold"
+                            : "bg-white border-gray-200 text-gray-700 hover:border-primary-300"
+                        }`}
+                      >
+                        {time}
+                      </button>
+                    ))}
+                  </div>
+                </motion.div>
+              )}
+            </motion.div>
+          )}
+
+          {/* Step 3: Your Info */}
+          {step === 2 && (
+            <motion.div
+              key="step-2"
+              initial={{ opacity: 0, x: 30 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -30 }}
+              transition={{ duration: 0.3 }}
+            >
+              <h2 className="text-xl font-bold text-navy mb-6">
+                Tell us about yourself
+              </h2>
+              <div className="bg-white rounded-2xl border border-gray-100 p-6 space-y-4">
                 <div className="grid sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-1.5">
-                      First Name *
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      First Name <span className="text-red-500">*</span>
                     </label>
-                    <div className="relative">
-                      <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                      <input
-                        type="text"
-                        value={form.firstName}
-                        onChange={(e) => update("firstName", e.target.value)}
-                        className={`w-full pl-10 pr-4 py-3 rounded-lg border text-sm outline-none focus:ring-2 focus:ring-primary-200 ${
-                          errors.firstName
-                            ? "border-red-300 bg-red-50"
-                            : "border-gray-200 focus:border-primary-400"
-                        }`}
-                        placeholder="First name"
-                      />
-                    </div>
+                    <input
+                      type="text"
+                      value={form.firstName}
+                      onChange={e => setForm(f => ({ ...f, firstName: e.target.value }))}
+                      className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-300"
+                      placeholder="Jane"
+                    />
                   </div>
                   <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-1.5">
-                      Last Name *
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Last Name <span className="text-red-500">*</span>
                     </label>
                     <input
                       type="text"
                       value={form.lastName}
-                      onChange={(e) => update("lastName", e.target.value)}
-                      className={`w-full px-4 py-3 rounded-lg border text-sm outline-none focus:ring-2 focus:ring-primary-200 ${
-                        errors.lastName
-                          ? "border-red-300 bg-red-50"
-                          : "border-gray-200 focus:border-primary-400"
-                      }`}
-                      placeholder="Last name"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-1.5">
-                      Phone Number *
-                    </label>
-                    <div className="relative">
-                      <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                      <input
-                        type="tel"
-                        value={form.phone}
-                        onChange={(e) => update("phone", e.target.value)}
-                        className={`w-full pl-10 pr-4 py-3 rounded-lg border text-sm outline-none focus:ring-2 focus:ring-primary-200 ${
-                          errors.phone
-                            ? "border-red-300 bg-red-50"
-                            : "border-gray-200 focus:border-primary-400"
-                        }`}
-                        placeholder="(301) 000-0000"
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-1.5">
-                      Email Address *
-                    </label>
-                    <div className="relative">
-                      <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                      <input
-                        type="email"
-                        value={form.email}
-                        onChange={(e) => update("email", e.target.value)}
-                        className={`w-full pl-10 pr-4 py-3 rounded-lg border text-sm outline-none focus:ring-2 focus:ring-primary-200 ${
-                          errors.email
-                            ? "border-red-300 bg-red-50"
-                            : "border-gray-200 focus:border-primary-400"
-                        }`}
-                        placeholder="you@email.com"
-                      />
-                    </div>
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="block text-sm font-semibold text-gray-700 mb-1.5">
-                      Insurance Provider *
-                    </label>
-                    <div className="relative">
-                      <Shield className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                      <select
-                        value={form.insurance}
-                        onChange={(e) => update("insurance", e.target.value)}
-                        className={`w-full pl-10 pr-4 py-3 rounded-lg border text-sm outline-none focus:ring-2 focus:ring-primary-200 appearance-none bg-white ${
-                          errors.insurance
-                            ? "border-red-300 bg-red-50"
-                            : "border-gray-200 focus:border-primary-400"
-                        }`}
-                      >
-                        <option value="">Select your insurance...</option>
-                        {INSURANCE_OPTIONS.map((ins) => (
-                          <option key={ins} value={ins}>
-                            {ins}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="block text-sm font-semibold text-gray-700 mb-1.5">
-                      Additional Notes{" "}
-                      <span className="text-gray-400 font-normal">
-                        (optional)
-                      </span>
-                    </label>
-                    <textarea
-                      value={form.notes}
-                      onChange={(e) => update("notes", e.target.value)}
-                      rows={3}
-                      className="w-full px-4 py-3 rounded-lg border border-gray-200 text-sm outline-none focus:ring-2 focus:ring-primary-200 focus:border-primary-400 resize-none"
-                      placeholder="Any concerns, special needs, or questions for the team..."
+                      onChange={e => setForm(f => ({ ...f, lastName: e.target.value }))}
+                      className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-300"
+                      placeholder="Smith"
                     />
                   </div>
                 </div>
-              </div>
-            )}
-
-            {/* Step 5: Confirmation */}
-            {step === 5 && (
-              <div className="text-center">
-                <motion.div
-                  initial={{ scale: 0 }}
-                  animate={{ scale: 1 }}
-                  transition={{
-                    type: "spring",
-                    stiffness: 200,
-                    damping: 15,
-                    delay: 0.1,
-                  }}
-                  className="w-24 h-24 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6"
-                >
-                  <CheckCircle2 className="w-12 h-12 text-green-600" />
-                </motion.div>
-                <h2 className="text-2xl font-bold text-navy mb-2">
-                  Appointment Requested!
-                </h2>
-                <p className="text-gray-600 mb-8">
-                  Thank you, {form.firstName}! We&apos;ve received your request
-                  and will confirm within 1 business hour. A confirmation will
-                  be sent to{" "}
-                  <span className="font-semibold text-navy">{form.email}</span>.
-                </p>
-
-                <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 text-left mb-8">
-                  <h3 className="font-bold text-navy mb-4 text-lg">
-                    Appointment Summary
-                  </h3>
-                  <div className="space-y-3 text-sm">
-                    {[
-                      {
-                        icon: MapPin,
-                        label: "Location",
-                        value: `${selectedLoc?.name} — ${selectedLoc?.address}`,
-                      },
-                      {
-                        icon: CheckCircle2,
-                        label: "Service",
-                        value: form.service || form.serviceCategory,
-                      },
-                      {
-                        icon: Calendar,
-                        label: "Date",
-                        value: form.dateLabel,
-                      },
-                      {
-                        icon: Clock,
-                        label: "Time",
-                        value: form.time,
-                      },
-                      {
-                        icon: User,
-                        label: "Patient",
-                        value: `${form.firstName} ${form.lastName} · ${
-                          form.patientType === "new"
-                            ? "New Patient"
-                            : "Existing Patient"
-                        }`,
-                      },
-                      {
-                        icon: Shield,
-                        label: "Insurance",
-                        value: form.insurance,
-                      },
-                    ].map(({ icon: Icon, label, value }) => (
-                      <div
-                        key={label}
-                        className="flex items-start gap-3 pb-3 border-b border-gray-50 last:border-0 last:pb-0"
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Phone <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="tel"
+                    value={form.phone}
+                    onChange={e => setForm(f => ({ ...f, phone: e.target.value }))}
+                    className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-300"
+                    placeholder="(301) 555-0100"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Email <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="email"
+                    value={form.email}
+                    onChange={e => setForm(f => ({ ...f, email: e.target.value }))}
+                    className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-300"
+                    placeholder="jane@email.com"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Insurance Provider (optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={form.insurance}
+                    onChange={e => setForm(f => ({ ...f, insurance: e.target.value }))}
+                    className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-300"
+                    placeholder="Delta Dental, MetLife, None, etc."
+                  />
+                </div>
+                <div>
+                  <p className="block text-sm font-medium text-gray-700 mb-2">
+                    Are you a new patient?
+                  </p>
+                  <div className="flex gap-3">
+                    {["Yes", "No"].map(opt => (
+                      <button
+                        key={opt}
+                        onClick={() => setForm(f => ({ ...f, newPatient: opt === "Yes" }))}
+                        className={`px-5 py-2 rounded-xl border text-sm font-semibold transition-all ${
+                          (opt === "Yes") === form.newPatient
+                            ? "bg-primary-600 border-primary-600 text-white"
+                            : "bg-white border-gray-200 text-gray-700"
+                        }`}
                       >
-                        <div className="w-8 h-8 bg-primary-50 rounded-lg flex items-center justify-center shrink-0">
-                          <Icon className="w-4 h-4 text-primary-600" />
-                        </div>
-                        <div>
-                          <p className="text-gray-500 text-xs">{label}</p>
-                          <p className="text-gray-800 font-medium">{value}</p>
-                        </div>
-                      </div>
+                        {opt}
+                      </button>
                     ))}
                   </div>
                 </div>
-
-                <div className="bg-primary-50 border border-primary-100 rounded-xl p-4 text-left mb-6">
-                  <p className="text-primary-800 text-sm font-medium mb-1">
-                    What happens next?
-                  </p>
-                  <ul className="text-primary-700 text-sm space-y-1">
-                    <li className="flex items-center gap-2">
-                      <Check className="w-3.5 h-3.5 shrink-0" />
-                      Our team will call to confirm your appointment
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <Check className="w-3.5 h-3.5 shrink-0" />
-                      You&apos;ll receive an email confirmation with directions
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <Check className="w-3.5 h-3.5 shrink-0" />
-                      New patients: bring your insurance card and a photo ID
-                    </li>
-                  </ul>
-                </div>
-
-                <div className="flex flex-col sm:flex-row gap-3">
-                  <a
-                    href={`tel:${selectedLoc?.phone?.replace(/[^0-9]/g, "")}`}
-                    className="btn-outline flex-1 justify-center"
-                  >
-                    <Phone className="w-4 h-4" />
-                    Call {selectedLoc?.name}
-                  </a>
-                  <button
-                    onClick={() => {
-                      setStep(0);
-                      setForm({
-                        location: "",
-                        serviceCategory: "",
-                        service: "",
-                        date: "",
-                        dateLabel: "",
-                        time: "",
-                        firstName: "",
-                        lastName: "",
-                        phone: "",
-                        email: "",
-                        insurance: "",
-                        patientType: "new",
-                        notes: "",
-                      });
-                    }}
-                    className="btn-primary flex-1 justify-center"
-                  >
-                    <Calendar className="w-4 h-4" />
-                    Book Another
-                  </button>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Anything else we should know? (optional)
+                  </label>
+                  <textarea
+                    value={form.notes}
+                    onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
+                    rows={3}
+                    className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-300 resize-none"
+                    placeholder="Allergies, concerns, dental anxiety, etc."
+                  />
                 </div>
               </div>
-            )}
-          </motion.div>
+            </motion.div>
+          )}
+
+          {/* Step 4: Confirmed */}
+          {step === 3 && (
+            <motion.div
+              key="step-3"
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.4 }}
+              className="text-center py-8"
+            >
+              <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
+                <CheckCircle2 className="w-10 h-10 text-green-600" />
+              </div>
+              <h2 className="text-2xl font-bold text-navy mb-3">
+                Request Received!
+              </h2>
+              <p className="text-gray-600 mb-6 max-w-sm mx-auto">
+                Thank you, {form.firstName}! Our team will call you at{" "}
+                <strong>{form.phone}</strong> within one business day to confirm
+                your appointment.
+              </p>
+              <div className="bg-primary-50 border border-primary-100 rounded-2xl p-5 text-left max-w-sm mx-auto mb-8">
+                <h3 className="font-bold text-navy mb-3 text-sm">Your Request Summary</h3>
+                <div className="space-y-1.5 text-sm text-gray-700">
+                  <div><span className="text-gray-500">Service:</span> {selectedService}</div>
+                  <div>
+                    <span className="text-gray-500">Date:</span>{" "}
+                    {selectedDate?.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}
+                  </div>
+                  <div><span className="text-gray-500">Time:</span> {selectedTime}</div>
+                  <div><span className="text-gray-500">Location:</span> 9500 Annapolis Rd, Suite C6, Lanham MD</div>
+                </div>
+              </div>
+              <div className="flex flex-col gap-3 items-center">
+                <a
+                  href={`tel:${practiceInfo.phoneRaw}`}
+                  className="flex items-center gap-2 text-primary-600 font-semibold hover:text-primary-700"
+                >
+                  <Phone className="w-4 h-4" />
+                  Questions? Call {practiceInfo.phone}
+                </a>
+                <p className="text-xs text-gray-400">
+                  Need to reschedule? Just give us a call — we&apos;re happy to help.
+                </p>
+              </div>
+            </motion.div>
+          )}
         </AnimatePresence>
 
         {/* Navigation */}
-        {step < STEPS.length - 1 && (
-          <div className="flex justify-between mt-6">
+        {step < 3 && (
+          <div className="flex justify-between mt-8">
             <button
-              onClick={back}
+              onClick={() => setStep(s => s - 1)}
               disabled={step === 0}
-              className={`flex items-center gap-2 px-5 py-3 rounded-lg font-semibold text-sm transition-all ${
+              className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-semibold text-sm transition-all ${
                 step === 0
                   ? "text-gray-300 cursor-not-allowed"
-                  : "text-gray-700 hover:bg-gray-100"
+                  : "text-gray-600 hover:bg-gray-100"
               }`}
             >
               <ChevronLeft className="w-4 h-4" />
               Back
             </button>
-            <button onClick={next} className="btn-primary text-sm py-3 px-8">
-              {step === 4 ? "Request Appointment" : "Continue"}
+            <button
+              onClick={handleNext}
+              disabled={!canProceed}
+              className={`flex items-center gap-2 px-6 py-2.5 rounded-xl font-semibold text-sm transition-all ${
+                canProceed
+                  ? "bg-primary-600 text-white hover:bg-primary-700 shadow-sm"
+                  : "bg-gray-200 text-gray-400 cursor-not-allowed"
+              }`}
+            >
+              {step === 2 ? "Submit Request" : "Continue"}
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
+        )}
+
+        {/* Call alternative */}
+        {step < 3 && (
+          <p className="text-center text-sm text-gray-500 mt-6">
+            Prefer to call?{" "}
+            <a href={`tel:${practiceInfo.phoneRaw}`} className="text-primary-600 font-semibold hover:underline">
+              {practiceInfo.phone}
+            </a>{" "}
+            · Mon–Sat during office hours
+          </p>
         )}
       </div>
     </div>

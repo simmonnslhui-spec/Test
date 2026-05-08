@@ -10,17 +10,17 @@ const config: Config = {
     extend: {
       colors: {
         primary: {
-          DEFAULT: "#0D9488",
-          50: "#F0FDFA",
-          100: "#CCFBF1",
-          200: "#99F6E4",
-          300: "#5EEAD4",
-          400: "#2DD4BF",
-          500: "#14B8A6",
-          600: "#0D9488",
-          700: "#0F766E",
-          800: "#115E59",
-          900: "#134E4A",
+          DEFAULT: "#1E74C4",
+          50: "#EFF7FF",
+          100: "#DBEAFE",
+          200: "#BFDBFE",
+          300: "#93C5FD",
+          400: "#60A5FA",
+          500: "#3B82F6",
+          600: "#1E74C4",
+          700: "#1664A8",
+          800: "#12508A",
+          900: "#0F3D6E",
         },
         navy: {
           DEFAULT: "#1E3A5F",
@@ -28,6 +28,7 @@ const config: Config = {
           dark: "#152B46",
         },
         "warm-white": "#FAFAF9",
+        "warm-accent": "#F0E8DC",
       },
       fontFamily: {
         sans: ["var(--font-inter)", "sans-serif"],
